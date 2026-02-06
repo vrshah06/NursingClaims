@@ -1,49 +1,54 @@
-from selenium import webdriver
+from playwright.sync_api import sync_playwright
 import time
+import os
 
-driver = webdriver.Chrome()
-driver.get("https://flmdpcn6yhca0x3cetapp.ecwcloud.com/mobiledoc/jsp/webemr/login/newLogin.jsp")
+LOGIN_URL = "https://flmdpcn6yhca0x3cetapp.ecwcloud.com/mobiledoc/jsp/webemr/login/newLogin.jsp"
 
-# Step 1: Enter username
-driver.execute_script("""
-    document.querySelector("input[type='text']").value = "VishwaShah";
-""")
+USERNAME = "VishwaShah"           # use env vars in real use
+PASSWORD = "MedicalBilling@!13"
 
-# Step 2: Click Next automatically
-driver.execute_script("""
-    document.querySelector("#nextStep").click();
-""")
+with sync_playwright() as p:
+    context = p.chromium.launch_persistent_context(
+        user_data_dir="ecw_profile",
+        headless=False,
+        viewport=None
+    )
 
-time.sleep(2)  # give time for password field to load
+    page = context.new_page()
+    page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60000)
 
-# Step 3: Enter password automatically
-driver.execute_script("""
-    document.querySelector("input[type='password']").value = "MedicalBilling@!12";
-""")
+    # ---------- Username ----------
+    page.wait_for_selector("input[type='text']", timeout=60000)
+    page.type("input[type='text']", USERNAME, delay=120)
+    page.click("#nextStep")
 
-# Step 4: Click Login automatically
-driver.execute_script("""
-    document.querySelector("#Login").click();
-""")
+    # ---------- Password ----------
+    page.wait_for_selector("input[type='password']", timeout=60000)
 
-time.sleep(5)
-print("✅ Logged in without pressing Next or Enter")
-#----------------------------------------------------------------------------------------------------
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+    # IMPORTANT: type slowly to trigger validation
+    page.type("input[type='password']", PASSWORD, delay=150)
 
-WebDriverWait(driver, 60).until(
-    EC.presence_of_element_located((By.ID, "jellybean-panelLink22"))  # "S" button
-)
+    # Give JS time to enable button
+    page.wait_for_timeout(2000)
 
-# Click on the "S" button once it is clickable
-s_button = WebDriverWait(driver, 10).until(
-    EC.element_to_be_clickable((By.ID, "jellybean-panelLink22"))
-)
-s_button.click()
+    # ---------- Wait until Login button is ENABLED ----------
+    page.wait_for_function("""
+        () => {
+            const btn = document.querySelector('#Login');
+            return btn && !btn.disabled;
+        }
+    """, timeout=60000)
 
-print("✅ Dashboard loaded and 'S' clicked automatically!")
+    # Click Login (real user click)
+    page.click("#Login")
 
-#--------------------------------------------------------------------------------------------------
+    print("✅ Login button clicked successfully")
+
+    # ---------- Dashboard ----------
+    page.wait_for_selector("#jellybean-panelLink22", timeout=60000)
+    page.click("#jellybean-panelLink22")
+
+    print("✅ Dashboard loaded and button clicked")
+
+    page.wait_for_timeout(10000)
+    context.close()
